@@ -24,10 +24,14 @@ import (
 	"gorm.io/gorm/schema"
 
 	"github.com/golang-migrate/migrate/v4"
-	m "github.com/golang-migrate/migrate/v4/database/mysql"
+	"github.com/golang-migrate/migrate/v4/database"
+	"github.com/golang-migrate/migrate/v4/database/mysql"
+	"github.com/golang-migrate/migrate/v4/database/sqlite3"
+	_ "github.com/golang-migrate/migrate/v4/database/sqlite3"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"gorm.io/driver/sqlite"
 
-	"gorm.io/driver/mysql"
+	gormysql "gorm.io/driver/mysql"
 )
 
 var (
@@ -59,7 +63,15 @@ func (r DbConfigReq) GetConnStr() string {
 
 func TestDbConnection(req DbConfigReq) error {
 	// 尝试连接数据库
-	db, err := gorm.Open(mysql.Open(req.GetConnStr()))
+	var (
+		db  *gorm.DB
+		err error
+	)
+	if os.Getenv("sqllite") == "true" {
+		db, err = gorm.Open(sqlite.Open("bbs.db"))
+	} else {
+		db, err = gorm.Open(gormysql.Open(req.GetConnStr()))
+	}
 	if err != nil {
 		return err
 	}
@@ -134,18 +146,38 @@ func InitConfig() {
 
 func InitDB() error {
 	conf := config.Instance.DB
-	db, err := gorm.Open(mysql.Open(conf.Url), &gorm.Config{
-		NamingStrategy: schema.NamingStrategy{
-			TablePrefix:   "t_",
-			SingularTable: true,
-		},
-		Logger: logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
-			SlowThreshold:             200 * time.Millisecond,
-			LogLevel:                  logger.Info,
-			IgnoreRecordNotFoundError: false,
-			Colorful:                  true,
-		}),
-	})
+	var (
+		db  *gorm.DB
+		err error
+	)
+
+	if os.Getenv("sqllite") == "true" {
+		db, err = gorm.Open(sqlite.Open("bbs.db"), &gorm.Config{
+			NamingStrategy: schema.NamingStrategy{
+				TablePrefix:   "t_",
+				SingularTable: true,
+			},
+			Logger: logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
+				SlowThreshold:             200 * time.Millisecond,
+				LogLevel:                  logger.Info,
+				IgnoreRecordNotFoundError: false,
+				Colorful:                  true,
+			}),
+		})
+	} else {
+		db, err = gorm.Open(gormysql.Open(conf.Url), &gorm.Config{
+			NamingStrategy: schema.NamingStrategy{
+				TablePrefix:   "t_",
+				SingularTable: true,
+			},
+			Logger: logger.New(log.New(os.Stdout, "", log.LstdFlags), logger.Config{
+				SlowThreshold:             200 * time.Millisecond,
+				LogLevel:                  logger.Info,
+				IgnoreRecordNotFoundError: false,
+				Colorful:                  true,
+			}),
+		})
+	}
 
 	if err != nil {
 		slog.Error(err.Error())
@@ -177,9 +209,20 @@ func InitDB() error {
 
 func runMigrations(db *gorm.DB) error {
 	s, _ := db.DB()
-	driver, err := m.WithInstance(s, &m.Config{})
-	if err != nil {
-		return err
+	var (
+		driver database.Driver
+		err    error
+	)
+	if os.Getenv("sqllite") == "true" {
+		driver, err = sqlite3.WithInstance(s, &sqlite3.Config{})
+		if err != nil {
+			return err
+		}
+	} else {
+		driver, err = mysql.WithInstance(s, &mysql.Config{})
+		if err != nil {
+			return err
+		}
 	}
 
 	m, err := migrate.NewWithDatabaseInstance(
