@@ -1,0 +1,1 @@
+import"./ScoreSettings.vue_vue_type_script_setup_true_lang.f8567c96.js";import{_ as s}from"./ScoreSettings.vue_vue_type_script_setup_true_lang.f8567c96.js";import"./index.8334e819.js";import"./arco.a1347c6a.js";import"./chart.89ac1858.js";import"./vue.d578adba.js";/* empty css              */export{s as default};
